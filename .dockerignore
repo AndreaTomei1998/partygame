@@ -1,0 +1,11 @@
+# File che non devono finire nell'immagine Docker.
+node_modules
+npm-debug.log
+.git
+.gitignore
+.vscode
+.dockerignore
+Dockerfile
+README.md
+# Vecchio elenco di canzoni: il gioco non lo usa più.
+server/songs.js
