@@ -478,6 +478,43 @@
     const hintText = () => v.pending
       ? `${plural(v.pending, "risposta da verificare", "risposte da verificare")}: toccale per decidere.`
       : "Tutto verificato. Tocca una risposta per cambiarne l'esito.";
+    // Con gli esiti attuali, dopo la conferma avranno indovinato tutti?
+    const fieldOk = (a, f) => a.auto[f].locked || a.final[f] === "correct";
+    const allSolved = toCheck.every((e) => fieldOk(e.answer, "artist") && fieldOk(e.answer, "title"));
+    const mode = allSolved ? "all" : canHint ? "hint" : "last";
+    const off = v.pending ? "disabled" : "";
+    const hintLabel = (text) => (text.trim() ? "Conferma e manda l'indizio" : "Conferma · nuovo tentativo senza indizio");
+
+    const decisionHtml = (hintValue) => {
+      if (mode === "all") {
+        return `<div class="feedback good"><b>Hanno indovinato tutti!</b></div>
+          <button class="btn btn-primary btn-big" id="reveal" ${off}>Conferma e mostra i risultati</button>`;
+      }
+      if (mode === "last") {
+        return `<button class="btn btn-primary btn-big" id="reveal" ${off}>Conferma e rivela la canzone</button>
+          <p class="hint">Gli indizi sono finiti: dopo la conferma si rivela la canzone.</p>`;
+      }
+      return `<div class="card stack">
+          <div class="card-title">E adesso?</div>
+          <div class="field">
+            <label for="hintText">${esc(nextLabel)} per chi ha sbagliato · vale ${plural(v.points[v.step + 1], "punto", "punti")} <span class="muted">(facoltativo)</span></label>
+            <textarea class="input" id="hintText" maxlength="400" rows="3" placeholder="es. È uscita negli anni '90">${esc(hintValue)}</textarea>
+          </div>
+          <p class="hint">Se lo lasci vuoto, chi ha sbagliato riprova senza indizio scritto: puoi darlo a voce o far sentire un pezzo della canzone.</p>
+          <button class="btn btn-primary btn-big" id="sendHint" ${off}>${hintLabel(hintValue)}</button>
+          <button class="btn btn-ghost btn-big" id="reveal" ${off}>Conferma e rivela la canzone</button>
+        </div>`;
+    };
+    const bindDecision = () => {
+      $("#reveal").addEventListener("click", (e) => { busy(e.currentTarget); send({ t: "confirmReview", end: true }); });
+      const area = $("#hintText");
+      if (!area) return;
+      area.addEventListener("input", () => { $("#sendHint").textContent = hintLabel(area.value); });
+      $("#sendHint").addEventListener("click", (e) => { busy(e.currentTarget); send({ t: "confirmReview", hint: area.value.trim() }); });
+    };
+    // Il testo dell'indizio sopravvive anche se il riquadro viene ridisegnato.
+    const currentHint = () => { const a = $("#hintText"); return a ? a.value : (djReview.hintDraft ?? v.planned[v.step] ?? ""); };
+
     return {
       key: `dj-rev-${v.roundIdx}-${v.step}`,
       keep: true,
@@ -487,29 +524,12 @@
         ${solutionCard(v.song, { dj: true })}
         <p class="hint${v.pending ? " warn" : ""}" id="reviewHint">${hintText()}</p>
         <div class="stack" id="reviewList">${listHtml()}</div>
-        ${canHint ? `
-          <div class="card stack">
-            <div class="card-title">E adesso?</div>
-            <div class="field">
-              <label for="hintText">${esc(nextLabel)} per chi ha sbagliato · vale ${plural(v.points[v.step + 1], "punto", "punti")}</label>
-              <textarea class="input" id="hintText" maxlength="400" rows="3" placeholder="es. È uscita negli anni '90">${esc(v.planned[v.step] || "")}</textarea>
-            </div>
-            <button class="btn btn-primary btn-big" id="sendHint" ${v.pending ? "disabled" : ""}>Conferma e manda l'indizio</button>
-            <button class="btn btn-ghost btn-big" id="reveal" ${v.pending ? "disabled" : ""}>Conferma e rivela la canzone</button>
-          </div>
-          <p class="hint">Se hanno indovinato tutti, si passa comunque alla soluzione.</p>`
-        : `<button class="btn btn-primary btn-big" id="reveal" ${v.pending ? "disabled" : ""}>Conferma e rivela la canzone</button>
-          <p class="hint">Gli indizi sono finiti: dopo la conferma si rivela la canzone.</p>`}
+        <div class="stack" id="decision" data-mode="${mode}">${decisionHtml(v.planned[v.step] || "")}</div>
       `,
       bind() {
+        djReview.hintDraft = null;
         bindToggles();
-        $("#reveal").addEventListener("click", (e) => { busy(e.currentTarget); send({ t: "confirmReview", end: true }); });
-        if (canHint) $("#sendHint").addEventListener("click", (e) => {
-          const hint = $("#hintText").value.trim();
-          if (!hint) { toast("Scrivi l'indizio, oppure rivela la canzone."); $("#hintText").focus(); return; }
-          busy(e.currentTarget);
-          send({ t: "confirmReview", hint });
-        });
+        bindDecision();
       },
       update() {
         const focused = document.activeElement && document.activeElement.dataset.toggle;
@@ -517,7 +537,15 @@
         const hint = $("#reviewHint");
         hint.className = "hint" + (v.pending ? " warn" : "");
         hint.textContent = hintText();
-        $$("#reveal, #sendHint").forEach((b) => { if (!b.dataset.busy) b.disabled = v.pending > 0; });
+        const box = $("#decision");
+        if (box.dataset.mode !== mode) {
+          if ($("#hintText")) djReview.hintDraft = $("#hintText").value;
+          box.dataset.mode = mode;
+          box.innerHTML = decisionHtml(currentHint());
+          bindDecision();
+        } else {
+          $$("#reveal, #sendHint").forEach((b) => { if (!b.dataset.busy) b.disabled = v.pending > 0; });
+        }
         bindToggles();
         if (focused) { const b = app.querySelector(`[data-toggle="${focused}"]`); if (b) b.focus(); }
       },
@@ -588,11 +616,14 @@
   function pAnswer(v) {
     const my = v.my;
     let feedback = "";
+    // C'è un indizio scritto per questo tentativo? (il DJ può anche mandare un nuovo tentativo senza)
+    const newHint = v.step > 0 && v.clues.some((c) => c.step === v.step);
     if (v.step > 0 && my.lastResult) {
       const mk = (ok, label) => `<span class="mark ${ok ? "ok" : "no"}">${ok ? "✓" : "✕"} ${label}</span>`;
+      const pts = plural(v.points[v.step], "punto", "punti");
       feedback = `<div class="feedback">
         <b>Non ancora!</b> <span class="marks">${mk(my.lastResult.artist, "Artista")}${mk(my.lastResult.title, "Titolo")}</span>
-        <div class="muted small">Ecco un indizio. Ora vale ${plural(v.points[v.step], "punto", "punti")}.</div>
+        <div class="muted small">${newHint ? `Ecco un indizio. Ora vale ${pts}.` : `Riprova! Ascolta il DJ, ora vale ${pts}.`}</div>
       </div>`;
     }
     const field = (id, label, ok, max) => ok
@@ -608,7 +639,7 @@
         ${topbar(v)}
         ${stepper(v)}
         ${feedback}
-        ${clueCards(v.clues, { freshLast: true })}
+        ${clueCards(v.clues, { freshLast: newHint })}
         <form id="answerForm" class="card stack" autocomplete="off">
           ${field("artist", "Artista", my.artistOk, 80)}
           ${field("title", "Titolo", my.titleOk, 120)}

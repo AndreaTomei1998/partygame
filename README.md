@@ -14,7 +14,8 @@ La prima volta Windows può chiedere di consentire Node.js nel firewall: consent
 1. Il DJ scrive **artista**, **titolo** e il **testo da mostrare** (anche tradotto in un'altra lingua). Se vuole, prepara già gli indizi.
 2. I giocatori scrivono artista e titolo.
 3. Il DJ verifica: il gioco propone un esito con una percentuale di somiglianza, ma decide il DJ, che conferma o corregge ogni risposta.
-4. Dopo ogni verifica il DJ sceglie se **mandare un indizio** a chi ha sbagliato o **chiudere il round** e rivelare la canzone. Gli indizi sono al massimo 2.
+4. Dopo ogni verifica il DJ sceglie se dare a chi ha sbagliato un **nuovo tentativo** o **chiudere il round** e rivelare la canzone. I tentativi in più sono al massimo 2.
+   L'indizio scritto è facoltativo: senza, il DJ può darlo a voce o far sentire un pezzo della canzone. Se hanno indovinato tutti, resta solo il pulsante **Mostra i risultati**.
 5. Si indovina quando sono giusti sia l'artista sia il titolo; quello che si è già indovinato resta acquisito.
    Punti: **3** al primo colpo, **2** con il primo indizio, **1** con il secondo, altrimenti 0.
 6. Chi ha indovinato aspetta su una schermata di attesa. Alla rivelazione il DJ sceglie se passare a una **nuova canzone** o **terminare la partita**.

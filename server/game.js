@@ -253,14 +253,15 @@ class Room {
     return n;
   }
 
-  // Il DJ conferma la verifica e decide: manda un indizio (hint) oppure chiude il round.
+  // Il DJ conferma la verifica e decide: nuovo tentativo per chi ha sbagliato, con un indizio
+  // scritto (facoltativo: può anche darlo a voce o far sentire la canzone), oppure chiude il round.
+  // Se hanno indovinato tutti si passa comunque alla rivelazione.
   confirmReview({ hint, end } = {}) {
     this.expect("review");
     if (this.pendingCount()) throw new GameError("Ci sono ancora risposte da verificare.");
     const step = this.round.step;
     const hintText = clipText(hint, 400);
     const wantsHint = !end && step < MAX_STEP;
-    if (wantsHint && !hintText) throw new GameError("Scrivi l'indizio da mandare.");
     for (const id of this.activeIds()) {
       const e = this.entry(id);
       const a = e.answer;
@@ -306,7 +307,8 @@ class Room {
     const { song, hints } = this.round;
     return [
       { kind: "lyric", label: song.label ? `Testo · ${song.label}` : "Testo", text: song.lyric },
-      ...hints.map((text, i) => ({ kind: "text", label: STEP_LABELS[i + 1], text })),
+      // Gli indizi vuoti (nuovo tentativo senza indizio scritto) non si mostrano.
+      ...hints.map((text, i) => ({ kind: "text", label: STEP_LABELS[i + 1], text, step: i + 1 })).filter((c) => c.text),
     ];
   }
 
